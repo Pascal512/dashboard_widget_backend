@@ -1,0 +1,103 @@
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  email             String   @unique
+  password          String?  // Null if OAuth only
+  username          String?
+  role              Role     @default(USER)
+  isConfirmed       Boolean  @default(false)
+  authProvider      String?  // "local", "google"
+  providerId        String?  // user's ID with provider
+  picture           String?  // URL of the profile picture
+  verificationToken String?  // Token for email verification
+  tokenExpiry       DateTime? // Expiry date for verification token
+  
+  // OAuth Connections (for external services like youtube)
+  oauthConnections OAuthConnection[]
+
+  // User-activated widgets
+  userWidgets UserWidget[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([providerId])
+  @@index([verificationToken])
+}
+
+model OAuthConnection {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  userId String @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  provider     String // "spotify", "github", "google"
+  providerId   String? // user's ID with provider
+  accessToken  String
+  refreshToken String?
+  expiresAt    DateTime?
+  scope        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, provider])
+  @@index([userId])
+  @@index([provider])
+}
+
+// Widgets available in the application (predefined)
+model WidgetDefinition {
+  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  type        String  @unique // "weather", "calendar", "todo", "spotify", etc.
+  name        String // Name displayed
+  description String? // Description of the widget
+  icon        String? // Icon of the widget
+  category    String? // Category (productivity, entertainment, etc.)
+  isActive    Boolean @default(true) // Allows to disable a widget globally
+
+  // Default widget configuration
+  defaultConfig Json @default("{}")
+
+  userWidgets UserWidget[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Association between a user and the widgets they have activated
+model UserWidget {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  userId String @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  widgetDefinitionId String           @db.ObjectId
+  widgetDefinition   WidgetDefinition @relation(fields: [widgetDefinitionId], references: [id], onDelete: Cascade)
+
+  isActive Boolean @default(true) // The user can temporarily disable a widget
+
+  // User-customized configuration
+  config Json @default("{}")
+
+  // Position on the dashboard
+  position Json @default("{}") // {x: 0, y: 0, width: 2, height: 1}
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, widgetDefinitionId]) // A user can only activate each widget once.
+  @@index([userId])
+  @@index([widgetDefinitionId])
+}
